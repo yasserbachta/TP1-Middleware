@@ -1,200 +1,306 @@
-# Spring Boot TP1 — listings API skeleton
+# Classifieds listings API — TP1
 
-Operational guide (install, run, build, project layout) for the classifieds
-**listings** micro-service. The statement, the steps, and the contracts are in
-[`exercise.md`](exercise.md), the source of truth for the exercise. The
-copy-pasteable checks are in [`docs/verification.md`](docs/verification.md).
+REST micro-service for classified ads: sellers register, publish listings,
+and manage their own; visitors browse active listings. Spring Boot 4.1.1,
+Java 27, PostgreSQL 16, Liquibase.
 
-This folder is also **the base of every TP2** (Keycloak, Monitoring, IA,
-Messaging): its `docker-compose.yml` creates the shared `middleware` network
-that the TP2 stacks attach to.
+The statement is in [`exercise.md`](exercise.md), the copy-pasteable checks in
+[`docs/verification.md`](docs/verification.md).
 
----
+## Status
 
-## Prerequisites
-
-The project is **Spring Boot 4.1.1 / Java 27** with **PostgreSQL 16**. Two ways
-to run it:
-
-| Mode | What it is | Needs on the host |
+| Step | | Bruno folder |
 |---|---|---|
-| **1. Docker Compose** (default) | build and run the API and its PostgreSQL in containers | **Docker Engine + Compose plugin** only |
-| **2. Maven on the host** | run the app from your IDE / terminal, against the compose PostgreSQL | **JDK 27 + Maven 3.9+**, and Docker for PostgreSQL |
+| 1 · Accounts | done | 12/12 |
+| 2a-2e · Create, read, update, delete, search | done | 9/9 · 6/6 · 8/8 · 4/4 · 11/11 |
+| 3 · Access rules | done | 32/32 |
+| 5 · V2 columns | done | 4/4 |
+| 6a · Versioning | done | 15/15 |
+| 6b · V2 contract | done | 18/18 |
+| 8 · Metrics | done | 8/8 |
+| 4 · JSON + XML (bonus) | not done | — |
+| 7 · Geolocation (bonus) | not done | — |
+| 9 · Distance search (bonus) | not done | — |
 
-Mode 1 is the default path and the one the TP2s build on. Use mode 2 when you
-want your IDE's debugger attached to the app.
-
-### Operating system and shell
-
-All commands are **Bash on Linux**: a Linux distribution, or **WSL2** on
-Windows (Ubuntu or Debian, Docker Desktop with WSL integration, repos cloned
-in `~/`). PowerShell, cmd and Git Bash are not supported.
-
-### Install — mode 1 (Docker Compose)
-
-Skip the Docker lines with Docker Desktop (WSL integration): Docker comes from
-Windows.
-
-```bash
-sudo apt update
-sudo apt install -y python3 curl docker.io docker-compose-v2   # Ubuntu
-sudo apt install -y python3 curl docker.io docker-compose      # Debian
-sudo systemctl enable --now docker
-sudo usermod -aG docker $USER        # then log out and in again
-
-docker compose version               # expect "Docker Compose version v2.x"
-```
-
-No Java and no Maven are needed on the host in this mode.
-
-### Install — mode 2 (Maven on the host)
-
-No distribution packages JDK 27, and Ubuntu 24.04 ships Maven 3.8. Use
-SDKMAN (<https://sdkman.io>):
-
-```bash
-sdk list java | grep -- '-tem'      # pick the 27.x Temurin identifier
-sdk install java <27.x-tem>
-sdk install maven
-java -version                       # expect 27.x
-mvn -version                        # expect 3.9+
-```
-
-### IDE setup (either mode)
-
-- **IntelliJ IDEA** — `File → Open` on this folder (the one with `pom.xml`);
-  `File → Project Structure → SDKs → Download JDK 27`; run
-  `ListingsApplication`.
-- **VS Code** — "Extension Pack for Java"; point `java.jdt.ls.java.home` to a
-  JDK 27.
-
-### Verification tools (Bruno and Adminer)
-
-The `Verify` boxes of [`exercise.md`](exercise.md) run requests from a
-**Bruno** collection and read the tables in **Adminer**. No shell variable to
-export, no command to copy.
-
-- **Bruno** (HTTP requests with their tests), either:
-  - **VS Code**: install the extension "Bruno" (`bruno-api-client.bruno`);
-  - **IntelliJ IDEA** or any other editor: install the Bruno desktop app
-    (<https://www.usebruno.com/downloads>), free, no account.
-
-  Then:
-  1. open the collection: the folder `bruno/` of this project;
-  2. select the environment `local` (top right);
-  3. run the folder `Setup - accounts` once per fresh database;
-  4. run the folder named in the `Verify` box (right click → *Run*): every
-     test must be green. A red test names what is wrong.
-
-  One folder per step. The bonus folders end with `(bonus)`; the folder
-  `Step 7 - Geolocation timeout (bonus, needs slow-geo)` needs the slow geocoder of
-  [`docs/verification.md`](docs/verification.md) §3. Earlier folders keep
-  passing after later steps: run them again to catch a regression.
-
-  If every request answers 401, step 3 was skipped. If Bruno complains
-  about `{{baseUrl}}`, step 2 was skipped.
-- **Adminer** (database in the browser) starts with the stack. Open
-  <http://localhost:8082/?pgsql=listings-postgres&username=listings&db=listings>:
-  the login form is then filled in, type only the password. The credentials
-  are those of the PostgreSQL database (`docker-compose.yml`); Adminer has no
-  account of its own:
-
-  | Field | Value |
-  |---|---|
-  | System | PostgreSQL |
-  | Server | `listings-postgres` |
-  | Username | `listings` |
-  | Password | `listings` |
-  | Database | `listings` |
-
-  The server is `listings-postgres`, not `localhost`: Adminer runs in its own
-  container and reaches the database by its name on the `middleware`
-  network. *Show structure* lists the columns of a table, *Select data* its
-  rows. If the login form comes back without an error, delete the cookies of
-  `localhost:8082` (left over from another Adminer version).
-- **Swagger UI** (explore the API you wrote, nothing to install):
-  <http://localhost:8080/swagger-ui.html>. Click **Authorize**, type
-  `alice@test.org` / `secret123`, then *Try it out* on any endpoint. It shows
-  what **your** code exposes, not what the exercise asks: it does not replace
-  the Bruno tests.
-
-### Reading the diagrams
-
-The diagrams of [`exercise.md`](exercise.md) (and of the TP2 statements) are
-```` ```mermaid ```` blocks. GitHub renders them in its preview. If your editor shows
-the raw code instead of a diagram, enable Mermaid in its Markdown preview:
-
-- **IntelliJ IDEA** — `Settings → Languages & Frameworks → Markdown →
-  Markdown Extensions → Mermaid` (download it if prompted).
-- **VS Code** — install the extension "Markdown Preview Mermaid Support"
-  (`bierner.markdown-mermaid`), then open the preview (`Ctrl+Shift+V`).
+`mvn clean verify` is green.
 
 ---
 
 ## Run
 
-Pick **one** mode per session. Both use port 8080: running both at once makes
-the second one fail to start.
-
-### Mode 1 — Docker Compose
-
 ```bash
-cd springboot/
-docker compose up -d --build         # build the image, start API + PostgreSQL
-docker compose ps                    # wait for "healthy" on both
+docker compose up -d --build         # API on :8080, PostgreSQL on :5435, Adminer on :8082
+docker compose ps                    # wait for "healthy"
 curl -fsS http://localhost:8080/actuator/health
 ```
 
-- **After every Java or resource change**, rebuild:
-  `docker compose up -d --build listings-api`. A plain `restart` reruns the old
-  image.
+Then, in Bruno (collection `bruno/`, environment `local`), run
+`Setup - accounts` once: it creates `alice@test.org` and `bob@test.org`
+(password `secret123`), used in the examples below.
+
+- After a Java change: `docker compose up -d --build listings-api`.
 - Logs: `docker compose logs -f listings-api`.
 - Stop: `docker compose down`. Wipe the database: `docker compose down -v`.
 
-### Mode 2 — Maven on the host
-
-```bash
-cd springboot/
-docker compose up -d listings-postgres       # only the database
-mvn spring-boot:run
-curl -fsS http://localhost:8080/actuator/health
-```
-
-The app reads `jdbc:postgresql://localhost:5435/listings` (user / password
-`listings`) from `application.yml`; override with `DB_HOST`, `DB_PORT`,
-`DB_NAME`, `DB_USER`, `DB_PASS`.
-
-### URLs available at startup
-
-| URL | What it is |
-|---|---|
-| <http://localhost:8080/actuator/health> | health check (JSON, `"status":"UP"`) |
-| <http://localhost:8080/actuator/info> | application info |
-| <http://localhost:8080/actuator/metrics> | list of metric names |
-| <http://localhost:8080/v3/api-docs> | OpenAPI document (JSON); after Step 6b, use the groups `/v3/api-docs/listings-v1` and `/v3/api-docs/listings-v2` |
-| <http://localhost:8080/swagger-ui.html> | Swagger UI |
-| `localhost:5435` | PostgreSQL (db / user / password `listings`) |
-| <http://localhost:8082/?pgsql=listings-postgres&username=listings&db=listings> | Adminer, the database in the browser (password `listings`) |
-| <http://localhost:8080/actuator/liquibase> | the Liquibase changeSets applied to the database |
-
-On day 1 the business endpoints (`/auth/*`, `/listings*`) exist but return
-**500** with a `Not implemented yet` message, or **401** without credentials.
-The steps of [`exercise.md`](exercise.md) implement them.
+To run from the IDE instead (JDK 27 + Maven 3.9+):
+`docker compose up -d listings-postgres` then `mvn spring-boot:run`.
 
 ---
 
-## Build & test
+## Endpoints
 
-`mvn clean verify` compiles, runs `ListingsSmokeTest`, and packages the jar.
-The smoke test boots the full context, so it needs PostgreSQL.
+Authentication is HTTP Basic (email + password), no session. Errors are
+problem details (`application/problem+json`).
+
+| Method | Path | Auth | Success | Errors |
+|---|---|---|---|---|
+| POST | `/auth/register` | public | 201 | 409, 422 |
+| GET | `/auth/me` | Basic | 200 | 401 |
+| POST | `/listings` | Basic | 201 + `Location` | 400, 401, 422 |
+| GET | `/listings` | public | 200, one page | 400 |
+| GET | `/listings/{id}` | public | 200 | 400, 404 |
+| PUT | `/listings/{id}` | Basic, owner | 200 | 400, 401, 403, 404, 422 |
+| DELETE | `/listings/{id}` | Basic, owner | 204 | 401, 403, 404 |
+
+Categories: `ELECTRONICS`, `FURNITURE`, `CLOTHING`, `BOOKS`, `VEHICLES`,
+`SPORTS`, `HOUSEHOLD`, `GARDEN`, `OTHER`.
+
+### Register
 
 ```bash
-# mode 2 (JDK 27 on the host), with the compose database running
+curl -X POST http://localhost:8080/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"carol@test.org","username":"Carol","password":"secret123"}'
+```
+```json
+{"email":"carol@test.org","id":6,"registrationDate":"2026-12-16T23:52:14.933323Z","role":"SELLER","username":"Carol"}
+```
+
+### Current account
+
+```bash
+curl -u alice@test.org:secret123 http://localhost:8080/auth/me
+```
+```json
+{"email":"alice@test.org","id":1,"registrationDate":"2026-12-16T23:45:43.869262Z","role":"SELLER","username":"alice"}
+```
+
+### Create a listing
+
+```bash
+curl -i -u alice@test.org:secret123 -X POST http://localhost:8080/listings \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Road bike","description":"Good condition","price":350,"category":"SPORTS"}'
+```
+```
+HTTP/1.1 201
+Location: http://localhost:8080/listings/23
+
+{"category":"SPORTS","creationDate":"2026-12-16T23:52:25.246543Z","description":"Good condition","id":23,"price":350,"title":"Road bike"}
+```
+
+Optional field `active` (`false` hides the listing).
+
+### Read a listing
+
+```bash
+curl http://localhost:8080/listings/23
+```
+```json
+{"category":"SPORTS","creationDate":"2026-12-16T23:52:25.246543Z","description":"Good condition","id":23,"price":350.00,"title":"Road bike"}
+```
+
+### Search
+
+`category` and `maxPrice` (inclusive) are optional and combine; `page` and
+`size` page the result (default size 20).
+
+```bash
+curl 'http://localhost:8080/listings?category=SPORTS&maxPrice=400&page=0&size=2'
+```
+```json
+{"content":[{"category":"SPORTS","creationDate":"2026-12-16T23:45:49.043055Z","description":"road bike","id":1,"price":350.00,"title":"Bike"},
+            {"category":"SPORTS","creationDate":"2026-12-16T23:46:00.150157Z","id":5,"price":120.00,"title":"Skateboard"}],
+ "page":{"size":2,"number":0,"totalElements":12,"totalPages":6}}
+```
+
+### Update
+
+`PUT` replaces `title`, `description`, `price`, `category`. `active` is
+changed only when sent.
+
+```bash
+curl -u alice@test.org:secret123 -X PUT http://localhost:8080/listings/23 \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Road bike","price":340,"category":"SPORTS"}'
+```
+```json
+{"category":"SPORTS","creationDate":"2026-12-16T23:52:25.246543Z","id":23,"price":340,"title":"Road bike"}
+```
+
+### Delete
+
+```bash
+curl -i -u alice@test.org:secret123 -X DELETE http://localhost:8080/listings/23
+# HTTP/1.1 204
+```
+
+### Errors
+
+```bash
+# someone else's listing -> 403
+curl -u bob@test.org:secret123 -X DELETE http://localhost:8080/listings/23
+```
+```json
+{"detail":"You do not own listing 23","instance":"/listings/23","status":403,"title":"Forbidden"}
+```
+```bash
+# invalid fields -> 422, one entry per field
+curl -u alice@test.org:secret123 -X POST http://localhost:8080/listings \
+  -H 'Content-Type: application/json' -d '{"title":"","price":0}'
+```
+```json
+{"detail":"Invalid request content","instance":"/listings","status":422,"title":"Unprocessable Content",
+ "fields":{"category":"category is required","price":"price must be greater than zero","title":"title is required"}}
+```
+
+Unknown id → 404, non-numeric id or unknown category → 400.
+
+### Who sees what
+
+| Caller | list | read active | read hidden | create | update / delete own | update / delete other's |
+|---|---|---|---|---|---|---|
+| anonymous | 200 | 200 | 404 | 401 | — | 401 |
+| seller, not owner | 200 | 200 | 404 | 201 | — | 403 (404 if hidden) |
+| seller, owner | 200 | 200 | 200 | 201 | 200 / 204 | — |
+
+Hidden listings (`active = false`) are left out of the list, except for their
+owner.
+
+---
+
+## Versioning
+
+The version is chosen with the query parameter `version`:
+
+| Request | Version |
+|---|---|
+| no parameter, `?version=1`, `V1`, `v1` | V1 |
+| `?version=2`, `V2`, `v2` | V2 |
+| `?version=V99` | 400 with `"availableVersions":["V1","V2"]` |
+
+V1 is deprecated. Every V1 response carries:
+
+```
+Deprecation: @1767225600
+Sunset: Fri, 1 Jan 2027 00:00:00 GMT
+```
+
+V2 adds fields. `negotiable` is public; `active` and the address are shown to
+the owner only:
+
+| Field | V1 | V2, anonymous / other | V2, owner |
+|---|:-:|:-:|:-:|
+| `id`, `title`, `description`, `price`, `category`, `creationDate` | ✓ | ✓ | ✓ |
+| `negotiable` | | ✓ | ✓ |
+| `active`, `streetAddress`, `city`, `postalCode`, `country`, `latitude`, `longitude` | | | ✓ |
+
+```bash
+curl -u alice@test.org:secret123 -X PUT 'http://localhost:8080/listings/23?version=2' \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Road bike","price":340,"category":"SPORTS","negotiable":true,"streetAddress":"10 Rue de Rivoli","city":"Paris","postalCode":"75004","country":"France"}'
+```
+```json
+{"active":true,"category":"SPORTS","city":"Paris","country":"France","creationDate":"2026-12-16T23:52:25.246543Z","id":23,
+ "negotiable":true,"postalCode":"75004","price":340,"streetAddress":"10 Rue de Rivoli","title":"Road bike"}
+```
+```bash
+curl 'http://localhost:8080/listings/23?version=V2'     # anonymous
+```
+```json
+{"category":"SPORTS","creationDate":"2026-12-16T23:52:25.246543Z","id":23,"negotiable":true,"price":340.00,"title":"Road bike"}
+```
+
+A V1 `PUT` never touches the V2 columns. A V2 `PUT` updates the V2 fields it
+sends and leaves the absent ones unchanged.
+
+OpenAPI, one document per version:
+<http://localhost:8080/v3/api-docs/listings-v1> ("Listings API V1") and
+<http://localhost:8080/v3/api-docs/listings-v2> ("Listings API V2"), also in
+Swagger UI (<http://localhost:8080/swagger-ui.html>, *Select a definition*).
+
+---
+
+## GPS enrichment
+
+Not implemented (Step 7 is a bonus). `latitude` and `longitude` are stored as
+sent in a V2 request.
+
+---
+
+## Metrics
+
+The counter `listings.creations` counts successful creations (201, V1 or V2).
+It is registered at startup, so it reads `0.0` before the first creation;
+401, 400 and 422 do not count.
+
+```bash
+curl http://localhost:8080/actuator/metrics/listings.creations
+```
+```json
+{"availableTags":[{"tag":"application","values":["listings"]}],"description":"Successful listing creations",
+ "measurements":[{"statistic":"COUNT","value":22.0}],"name":"listings.creations"}
+```
+
+---
+
+## Technical choices
+
+- **Layers**: the controllers only translate HTTP; ownership, visibility and defaults are in `ListingServiceImpl`.
+- **DTOs, not entities, in the JSON**: the client cannot set `id`, `owner` or `creationDate`, and V1 and V2 can differ.
+- **Validation** by Jakarta annotations on the request DTO, `@Valid` on the controller: 422 before our code runs.
+- **Domain exception** `ResourceNotFoundException` without HTTP in it; `GlobalExceptionHandler` maps it to 404, and `AccessDeniedException` to 403.
+- **Security chain** decides who may call (public GET, `SELLER` for writes); the **service** decides who may touch a given listing, because only it has the owner.
+- **404, not 403, on a hidden listing** of someone else: a non-owner does not learn it exists.
+- **Stateless** sessions: Basic sends the credentials on every request, so no `JSESSIONID`.
+- **One JPQL query** for the search, with `(:param is null or ...)` per optional filter and `active = true or owner = caller` for visibility; filtering and paging happen in SQL.
+- **`VIA_DTO` page serialization**: stable `{content, page}` JSON shape.
+- **`BigDecimal` / `NUMERIC(10,2)`** for prices; **enum stored by name** (`EnumType.STRING`), so reordering `Category` changes nothing.
+- **`creationDate` truncated to microseconds**, the precision of PostgreSQL `TIMESTAMP`: the POST and GET bodies match.
+- **Liquibase, additive only**: `v1.0.2-listing.yaml` (V1 columns, plus a foreign key `fk_listing_user` in its own changeSet), then `v1.1-v2-fields.yaml` (7 nullable V2 columns, so existing rows migrate).
+- **Native API versioning** of Spring Framework 7 (query parameter, default 1, `StandardApiVersionDeprecationHandler`), one controller with each mapping declared for version 1 and 2.
+- **V2 DTOs extend the V1 DTOs**; private fields are left `null` for non-owners and dropped by `non_null`.
+- **OpenAPI groups** filtered on the `version` attribute of each mapping, since V1 and V2 share the same paths.
+- **Counter** registered in the service constructor, incremented after `save`.
+
+---
+
+## Verification tools
+
+- **Bruno** — open the folder `bruno/` (VS Code extension "Bruno" or the
+  desktop app), select the environment `local`, run `Setup - accounts` once
+  per fresh database, then the folder of a step. From a terminal:
+  `cd bruno && npx @usebruno/cli run -r --env local`.
+- **Adminer** —
+  <http://localhost:8082/?pgsql=listings-postgres&username=listings&db=listings>,
+  password `listings`.
+- **Swagger UI** — <http://localhost:8080/swagger-ui.html>, *Authorize* with
+  `alice@test.org` / `secret123`.
+- **Applied changeSets** — <http://localhost:8080/actuator/liquibase>.
+
+## Build & test
+
+`mvn clean verify` compiles, runs `ListingsSmokeTest` (boots the full context,
+needs the compose PostgreSQL), and packages the jar.
+
+```bash
+docker compose up -d listings-postgres
 mvn clean verify
 ```
 
+Without Java on the host:
+
 ```bash
-# mode 1 (no Java on the host): run Maven in a container on the compose network
 docker compose up -d listings-postgres
 docker run --rm --network middleware \
   -e DB_HOST=listings-postgres -e DB_PORT=5432 \
@@ -202,114 +308,9 @@ docker run --rm --network middleware \
   maven:3-eclipse-temurin-27 mvn -B clean verify
 ```
 
-In the container variant, `target/` is created by root; delete it with
-`sudo rm -rf target` if your IDE complains.
-
----
-
-## Tree
-
-```
-springboot/
-├── README.md                          # this file: install / run / build
-├── exercise.md                        # the statement (Steps 1-10)
-├── docs/verification.md               # copy-pasteable checks, one section per step
-├── docs/primer.md                     # Maven, Spring Boot, doc versions, test strategy
-├── pom.xml                            # Boot 4.1.1, Java 27, PostgreSQL, Liquibase, springdoc
-├── Dockerfile                         # multi-stage: JDK 27 + Maven -> JRE 27
-├── docker-compose.yml                 # API (8080) + PostgreSQL (5435) on the `middleware` network
-├── .dockerignore
-├── .gitignore
-│
-├── src/main/java/com/app/listings
-│   ├── ListingsApplication.java       # entry point
-│   ├── application/service/
-│   │   ├── UserService.java           # provided
-│   │   ├── UserServiceImpl.java       # provided: register (409, BCrypt, SELLER), lookups
-│   │   ├── ListingService.java        # to implement (Steps 2-3, 6-9)
-│   │   └── ListingServiceImpl.java    # to implement
-│   ├── config/
-│   │   ├── ApiVersioningConfig.java   # to implement (Step 6)
-│   │   ├── OpenApiSecurityConfig.java # provided: HTTP Basic in Swagger UI ("Authorize")
-│   │   └── SecurityConfig.java        # provided: BCrypt, UserDetailsService, Basic chain; tightened in Step 3
-│   ├── domain/
-│   │   ├── Category.java              # enum, 9 values
-│   │   ├── Role.java                  # enum, SELLER
-│   │   ├── entity/
-│   │   │   ├── User.java              # provided, table app_user
-│   │   │   └── Listing.java           # id only, to complete (Steps 2, 5)
-│   │   ├── exception/
-│   │   │   └── EmailAlreadyExistsException.java   # provided (409)
-│   │   └── repository/
-│   │       ├── UserRepository.java    # provided
-│   │       └── ListingRepository.java # to complete
-│   └── web/
-│       ├── advice/GlobalExceptionHandler.java     # provided: problem details, Spring MVC 4xx, 409, 422, 500
-│       ├── controller/
-│       │   ├── AuthController.java    # stubs, wired in Step 1
-│       │   └── ListingController.java # stubs, Steps 2-3, 6, 9
-│       └── dto/
-│           ├── UserRequestDto.java    # provided
-│           ├── UserResponseDto.java   # provided
-│           ├── ListingRequestDto.java # empty, to complete
-│           └── ListingResponseDto.java# empty, to complete
-│
-├── src/main/resources
-│   ├── application.yml                # PostgreSQL, actuator, Jackson non_null, listings.* properties
-│   ├── application-dev.yml            # dev profile: SQL logging
-│   └── db/changelog/
-│       ├── db.changelog-master.yaml   # includes the changelogs, in order
-│       ├── v1.0-init.yaml             # provided: app_user.id, listing.id
-│       └── v1.0.1-identity.yaml       # provided: identity columns of app_user
-│
-└── src/test/java/com/app/listings
-    └── ListingsSmokeTest.java         # context test, needs PostgreSQL
-```
-
----
-
-## Schema migrations (Liquibase)
-
-The PostgreSQL schema is managed by **Liquibase**, not by Hibernate
-(`spring.jpa.hibernate.ddl-auto: none`). Every schema change is a YAML
-**changeSet**, applied once at startup and recorded in the table
-`databasechangelog`.
-
-| File | Provided / added | Content |
-|---|---|---|
-| `v1.0-init.yaml` | provided | `app_user.id`, `listing.id` |
-| `v1.0.1-identity.yaml` | provided | `email`, `username`, `password_hash`, `role`, `registration_date` on `app_user` |
-| `v1.0.2-listing.yaml` | you, Step 2a | V1 columns of `listing` |
-| `v1.1-v2-fields.yaml` | you, Step 5 | V2 columns of `listing` |
-
-Rules:
-
-- **Never edit an applied changeSet.** Liquibase stores a checksum per
-  changeSet and refuses to start when an applied one has changed. Add a new
-  changeSet instead.
-- **Additive only**: add tables and columns; do not rename or drop.
-- Each new file needs its `include` line in `db.changelog-master.yaml`, in
-  execution order.
-
-The table is `app_user`, not `user`: `user` is a reserved word in PostgreSQL.
-
-Inspect the database:
-
-- **Adminer**
-  (<http://localhost:8082/?pgsql=listings-postgres&username=listings&db=listings>,
-  see "Verification tools"): the tables of the schema `public`;
-  *Show structure* on `listing` lists its columns, *Select data* its rows.
-- **The applied changeSets**: <http://localhost:8080/actuator/liquibase>
-  (id, file, order of execution), or the table `databasechangelog` in
-  Adminer.
-
----
-
 ## Dependencies added during the TP
 
-The skeleton's `pom.xml` contains everything the core needs. The only
-dependency the exercise adds is for **Step 4 (bonus, XML)**. Paste it in
-`<dependencies>` (the why is in `exercise.md`, Appendix B):
+None yet. Step 4 (bonus, XML) would add, in `<dependencies>`:
 
 ```xml
 <dependency>
@@ -319,50 +320,39 @@ dependency the exercise adds is for **Step 4 (bonus, XML)**. Paste it in
 </dependency>
 ```
 
-Then rebuild (`docker compose up -d --build listings-api`).
+## Schema migrations
 
----
+Managed by Liquibase (`ddl-auto: none`), applied in the order of
+`db.changelog-master.yaml`:
 
-## Notes on Spring Boot 4
+| File | Content |
+|---|---|
+| `v1.0-init.yaml` | provided: `app_user.id`, `listing.id` |
+| `v1.0.1-identity.yaml` | provided: identity columns of `app_user` |
+| `v1.0.2-listing.yaml` | V1 columns of `listing`, foreign key to `app_user` |
+| `v1.1-v2-fields.yaml` | V2 columns of `listing`, all nullable |
 
-- **Jackson 3**: packages and coordinates are `tools.jackson.*`. Jackson 2
-  artifacts (`com.fasterxml.jackson.*`, except the annotations) are not used by
-  Boot 4's auto-configuration.
-- **Native API versioning** (Spring Framework 7): configured with
-  `WebMvcConfigurer#configureApiVersioning`, used in Step 6.
-- **Spring Security 7**: `DaoAuthenticationProvider` takes the
-  `UserDetailsService` in its constructor (see `SecurityConfig`).
-- The startup WARN `Global AuthenticationManager configured with an
-  AuthenticationProvider bean` comes from the provided `SecurityConfig` and is
-  harmless.
+An applied changeSet is never edited: a fix goes in a new one.
 
----
+## Project layout
 
-## To implement (summary — the contract is in `exercise.md`)
+```
+src/main/java/com/app/listings
+├── ListingsApplication.java
+├── application/service/     ListingService(Impl), UserService(Impl)
+├── config/                  SecurityConfig, ApiVersioningConfig, OpenApiConfig, OpenApiSecurityConfig
+├── domain/
+│   ├── Category, Role
+│   ├── entity/              Listing, User
+│   ├── exception/           ResourceNotFoundException, EmailAlreadyExistsException
+│   └── repository/          ListingRepository, UserRepository
+└── web/
+    ├── advice/              GlobalExceptionHandler
+    ├── controller/          AuthController, ListingController
+    └── dto/                 Listing(V2)RequestDto, Listing(V2)ResponseDto, User*Dto
+src/main/resources/db/changelog/   Liquibase changelogs
+bruno/                             verification requests, one folder per step
+```
 
-**Core**
-
-1. **User accounts** — wire `/auth/register` and `/auth/me`.
-2. **Listings CRUD (V1)** — `v1.0.2` changelog, entity, DTOs, pagination,
-   filters, 404 / 400 / 422.
-3. **Access rules** — public reads, `SELLER` writes, owner-only 403, hidden
-   listings, stateless session.
-5. **Schema evolution** — `v1.1` changelog, 7 V2 columns.
-6. **Versioning** — `?version=V1|V2`, default V1, deprecation headers, V2
-   visibility, two OpenAPI groups.
-8. **Metrics** — counter `listings.creations`.
-
-**Bonus** (start only when the core is green)
-
-4. **Content negotiation** — JSON + XML, 415 / 406.
-7. **GPS enrichment** — Nominatim through `RestClient`, 3 s timeout, fallback.
-9. **Distance search** — V2 only.
-
-**Delivery**
-
-10. **Final integration** — green build, clean code, complete README.
-
-> **Technical note**: referential integrity between `listing` and `app_user` is
-> carried by the JPA relation (`@ManyToOne owner`). You may add a database
-> foreign key in your `v1.0.2-listing.yaml` changeSet. Keep every migration
-> additive.
+This project is also the base of the TP2s: its `docker-compose.yml` creates the
+shared `middleware` network.
