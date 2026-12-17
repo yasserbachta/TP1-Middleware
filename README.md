@@ -26,6 +26,83 @@ The statement is in [`exercise.md`](exercise.md), the copy-pasteable checks in
 
 ---
 
+## TP IA — MCP server
+
+The API is also an MCP server (revision 2026-07-28, Spring AI 2.1,
+`protocol: MODERN`) on `POST http://localhost:8080/mcp`, same port, same
+HTTP Basic auth. Code: package `com.app.listings.ai.tools`.
+
+| Tool | Arguments | Does |
+|---|---|---|
+| `get_listing` | `id` | one listing, same body as `GET /listings/{id}` |
+| `list_listings` | `category`, `maxPrice` (both optional) | up to 100 listings, same rules as `GET /listings` |
+| `change_listing_price` | `id`, `newPrice` | changes the price of one of the caller's listings |
+
+The tools call `ListingService`, never the repository: hidden listings,
+ownership and validation are the TP1 rules. Failures come back as tool errors
+(`isError: true`) whose text starts with the status:
+
+```
+OK new price 320.00 for listing 1      alice, her listing
+403 You do not own listing 1           bob, alice's listing
+404 Listing 99999 not found            unknown id
+422 newPrice must be greater than 0    newPrice <= 0
+```
+
+| Bruno folder (`middleware-ia-tp/bruno`) | |
+|---|---|
+| Step 1 - MCP server | 6/6 |
+| Step 2 - Read tools | 15/15 (with setup) |
+| Step 4 - Write tool and ownership | 11/11 |
+| Step 5-6 (bonus, Gemini) | not done |
+
+### Client transcript (Antigravity)
+
+Antigravity (app, Gemini model), with the server of
+`middleware-ia-tp/client/mcp-client.json`: `http://localhost:8080/mcp`, Basic
+auth as `alice@test.org`. The agent runs in an empty folder, so the only way
+it has to reach the data is our tools.
+
+**Read** — *"what do you have in sports under 500?"*. The agent picks
+`list_listings` by itself and fills `{"category": "SPORTS", "maxPrice": 500}`;
+Antigravity asks before calling the MCP tool:
+
+![read: the tool call](docs/img/read-tool-call.png)
+
+The answer is built from the tool result: 22 listings, listing 1 at 330.00.
+
+![read: the answer](docs/img/read-answer.png)
+
+![read: the listings](docs/img/read-answer-table.png)
+
+The REST API gives the same thing: `GET /listings?category=SPORTS&maxPrice=500`
+returns `totalElements: 22`, with the same 22 ids.
+
+**Same listing from the REST API**, `GET /listings/1`, before the write:
+
+![GET /listings/1 before](docs/img/get-before.png)
+
+**Write** — *"change the price of my listing 1 to 320"*. The agent calls
+`change_listing_price` as alice, the owner, then reads the listing back with
+`get_listing` to check the new price:
+
+![write: the tool call and the answer](docs/img/write.png)
+
+`GET /listings/1` after the write: the new price is in the database.
+
+![GET /listings/1 after](docs/img/get-after.png)
+
+### Decision log
+
+- **Basic auth on `/mcp`** — a tool acts on behalf of a seller. The route stays under TP1's `anyRequest().authenticated()`, so the Basic credential the client sends is the identity the write tool checks ownership against. An open route would let any AI client change any price.
+- **Spring AI ≠ the Gemini call** — they go in opposite directions. Spring AI's MCP server lets an AI call *our* code (we expose tools); the Gemini SDK (bonus) is *our* code calling an AI. Two independent libraries.
+- **Status-prefixed tool errors** — a failed tool call is still an HTTP 200 JSON-RPC response; the model only reads the text. The tool puts `404` / `403` / `422` first (`AiErrorMapper` for the two TP1 exceptions, the tool itself for a bad price) so the model can tell "does not exist" from "not yours" from "bad input", and say it to the user. The rule stays in the service; the mapper only changes the wording.
+- **Read tools return the V1 DTO** — same fields as the REST `GET`, nothing private. `@JsonInclude(NON_NULL)` on it because Spring AI serializes with its own mapper, which ignores `spring.jackson.default-property-inclusion`.
+- **The write tool reuses `ListingService.update`** — it sends back the current title, description and category with the new price, so the 404 (visibility) and 403 (owner) checks are exactly the REST ones.
+- **Gemini key in the environment only** — a key in the code, `application.yml` or the git history is public for good once pushed. The compose would pass a reference, `${GEMINI_API_KEY:-}`, never the value. (Bonus not done: no key is used.)
+
+---
+
 ## Run
 
 ```bash

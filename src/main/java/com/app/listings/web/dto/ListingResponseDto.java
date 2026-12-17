@@ -2,9 +2,11 @@ package com.app.listings.web.dto;
 
 import com.app.listings.domain.Category;
 import com.app.listings.domain.entity.Listing;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.time.Instant;
 
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public class ListingResponseDto {
     private Long id;
     private String title;

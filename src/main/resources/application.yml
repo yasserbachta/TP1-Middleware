@@ -7,6 +7,12 @@ spring:
   application:
     name: listings
 
+  ai:
+    mcp:
+      server:
+        name: listings-api
+        protocol: MODERN
+
   # ---------------- Database (PostgreSQL) ----------------
   # Defaults target the docker-compose service `listings-postgres` (see
   # docker-compose.yml). The follow-up TPs (Keycloak / Monitoring) reuse the
@@ -72,6 +78,9 @@ logging:
 
 # ---------------- Application properties ----------------
 listings:
+  ai:
+    model: gemini-flash-latest
+    timeout-ms: 10000
   # default active version (fallback) - see exercise.md Step 6
   api:
     default-version: V1

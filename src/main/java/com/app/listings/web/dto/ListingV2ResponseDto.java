@@ -2,12 +2,6 @@ package com.app.listings.web.dto;
 
 import com.app.listings.domain.entity.Listing;
 
-/**
- * V2 response (exercise.md Step 6b): the V1 fields, plus `negotiable` for
- * everyone, plus `active` and the address for the owner only. The private
- * fields stay null for a non-owner, and null fields are not serialized
- * (`non_null` in application.yml).
- */
 public class ListingV2ResponseDto extends ListingResponseDto {
 
     private Boolean negotiable;

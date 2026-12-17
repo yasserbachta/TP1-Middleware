@@ -6,11 +6,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 
-/**
- * Two OpenAPI documents, one per contract (exercise.md Step 6b).
- * V1 and V2 share the same paths, so the groups are split on the
- * `version` attribute of each mapping, not on the path.
- */
 @Configuration
 public class OpenApiConfig {
 
